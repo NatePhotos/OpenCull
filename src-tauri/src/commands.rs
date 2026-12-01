@@ -718,9 +718,19 @@ pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advance
     // scan was told to look at first has nothing to say about this one.
     app.ai_front.lock().unwrap().clear();
 
+    let cache_epoch = app.faces.checkpoint_epoch();
     tauri::async_runtime::spawn_blocking(move || {
         let wanted = || !session.closed.load(Ordering::SeqCst) && app.ai_scan.load(Ordering::SeqCst) == mine;
-        let known = Mutex::new(app.faces.load(&session.folder, rules));
+        let known = app.faces.load(&session.folder, rules);
+        let checkpoint = |pending: &mut HashMap<_, _>| {
+            if app.faces.checkpoint(&session.folder, rules, cache_epoch, pending) {
+                pending.clear();
+            }
+            app.faces.with_epoch(cache_epoch, || {
+                app.faces.prints.save(&session.folder);
+                app.faces.scenes.save(&session.folder);
+            });
+        };
 
         // What is already known goes out at once.
         let mut todo = Vec::new();
@@ -728,11 +738,12 @@ pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advance
         for index in order {
             let Some(image) = session.images.get(index) else { continue };
             if scan::is_video(&raw::extension(&image.path)) { continue; }
-            match ai::store::remembered(&known.lock().unwrap(), &image.display, &image.version) {
+            match ai::store::remembered(&known, &image.display, &image.version) {
                 Some(record) => ready.push(Analysed { index, record }),
                 None => todo.push(index),
             }
         }
+        drop(known);
         for chunk in ready.chunks(256) {
             if events.send(AiEvent::Batch { items: chunk.to_vec() }).is_err() {
                 return;
@@ -775,7 +786,9 @@ pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advance
                                 app.cull.keep_light(&image.display.to_string_lossy(), &image.version, crate::cull::light::light_of_sized(&small, w as usize, h as usize));
                                 if scene {
                                     if let Ok(print) = ai::scene::print(&small, w, h) {
-                                        app.faces.scenes.put(&session.folder, &image.display, &image.version, print);
+                                        app.faces.with_epoch(cache_epoch, || {
+                                            app.faces.scenes.put(&session.folder, &image.display, &image.version, print);
+                                        });
                                     }
                                 }
                             }
@@ -785,9 +798,10 @@ pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advance
                         // The subjects' face prints stay here, for ranking
                         // a burst; the interface is never sent them.
                         if let Some(print) = analysis.ok().and_then(|a| a.prints) {
-                            app.faces.prints.put(&session.folder, &image.display, &image.version, print);
+                            app.faces.with_epoch(cache_epoch, || {
+                                app.faces.prints.put(&session.folder, &image.display, &image.version, print);
+                            });
                         }
-                        known.lock().unwrap().insert(image.display.to_string_lossy().into_owned(), (image.version.clone(), record.clone()));
                         if tx.send(Analysed { index, record }).is_err() {
                             return;
                         }
@@ -797,11 +811,14 @@ pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advance
             drop(tx);
 
             let mut batch = Vec::new();
+            let mut pending = HashMap::new();
             let mut unsaved = 0;
             let mut last = Instant::now();
             loop {
                 match rx.recv_timeout(Duration::from_millis(250)) {
                     Ok(item) => {
+                        let image = &session.images[item.index];
+                        pending.insert(image.display.to_string_lossy().into_owned(), (image.version.clone(), item.record.clone()));
                         batch.push(item);
                         unsaved += 1;
                     }
@@ -813,19 +830,15 @@ pub async fn ai_scan(app: AppState<'_>, session: u64, order: Vec<usize>, advance
                     last = Instant::now();
                 }
                 if unsaved >= AI_SAVE_EVERY {
-                    app.faces.save(&session.folder, rules, &known.lock().unwrap());
-                    app.faces.prints.save(&session.folder);
-                    app.faces.scenes.save(&session.folder);
+                    checkpoint(&mut pending);
                     unsaved = 0;
                 }
             }
             if !batch.is_empty() {
                 events.send(AiEvent::Batch { items: batch }).ok();
             }
-            if unsaved > 0 {
-                app.faces.save(&session.folder, rules, &known.lock().unwrap());
-                app.faces.prints.save(&session.folder);
-                app.faces.scenes.save(&session.folder);
+            if !pending.is_empty() {
+                checkpoint(&mut pending);
             }
         });
         events.send(AiEvent::Done { finished: queue.exhausted() && wanted() }).ok();
@@ -918,6 +931,7 @@ pub async fn ai_compare(
     if runs.is_empty() { return Ok(Vec::new()); }
     let root = mobileclip_root(&handle)?;
     let advanced = advanced.unwrap_or(false);
+    let cache_epoch = app.faces.checkpoint_epoch();
 
     tauri::async_runtime::spawn_blocking(move || {
         let wanted = || source.as_ref().is_none_or(|s| !s.closed.load(Ordering::SeqCst))
@@ -962,12 +976,16 @@ pub async fn ai_compare(
                         if !wanted() { return Err("Grouping cancelled.".to_string()); }
                         let Some(photo) = run[i].index.and_then(|j| source.images.get(j)) else { continue };
                         if let Some(print) = preview_scene_print(&photo.display, &photo.version, &app.previews.cache) {
-                            app.faces.scenes.put(&source.folder, &photo.display, &photo.version, print.clone());
+                            app.faces.with_epoch(cache_epoch, || {
+                                app.faces.scenes.put(&source.folder, &photo.display, &photo.version, print.clone());
+                            });
                             scene[i] = Some(print);
                             made = true;
                         }
                     }
-                    if made { app.faces.scenes.save(&source.folder); }
+                    if made {
+                        app.faces.with_epoch(cache_epoch, || app.faces.scenes.save(&source.folder));
+                    }
                     if cascade_worth_it(&scene) {
                         // The scene network settles most pairs; MobileCLIP is asked only about the rest, one photo at a time.
                         let frames = frames_of(run);
