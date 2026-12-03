@@ -27,3 +27,12 @@ export function RatingSymbol({ rating, lit, behind }: { rating: number; lit: boo
     </span>
   );
 }
+
+/** The small corner mark on a toolbar button that opens a list or a card. */
+export function MenuMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 4 4" className="absolute right-[4px] bottom-[4px] !size-1 fill-current opacity-60">
+      <path d="M4 0V4H0Z" />
+    </svg>
+  );
+}
