@@ -73,19 +73,25 @@ jobs:
       # for) runs on far older Linux, and carries the same CUDA provider files.
       # Tests and checks link to it; the app itself loads it at start from
       # beside its own program file (`ort/load-dynamic`, in the Build step).
+      # It comes from Microsoft's NuGet package (Microsoft.ML.OnnxRuntime.Gpu.Linux):
+      # the GitHub release it used to come from vanished with the
+      # microsoft/onnxruntime repository in November 2026. Same build, CUDA 13.
       - name: ONNX Runtime for Linux
         if: runner.os == 'Linux'
         env:
           ORT_VERSION: "1.28.0"
-          ORT_SHA256: 84d28f27589090b280d4312743efd3d450cd4ac7d1e1d75e7d9076d9637bf9de
+          ORT_SHA256: 6d82b065357558e8bea4f3d938ed95b9a2a0cb94c82749adf8e14401441c5346
         run: |
-          name="onnxruntime-linux-x64-gpu_cuda13-$ORT_VERSION"
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$name.tgz" \
-            "https://github.com/microsoft/onnxruntime/releases/download/v$ORT_VERSION/$name.tgz"
-          echo "$ORT_SHA256  $RUNNER_TEMP/$name.tgz" | sha256sum -c -
-          tar -xzf "$RUNNER_TEMP/$name.tgz" -C "$RUNNER_TEMP"
-          rm "$RUNNER_TEMP/$name.tgz"
-          lib="$RUNNER_TEMP/$name/lib"
+          package="$RUNNER_TEMP/onnxruntime-$ORT_VERSION.nupkg"
+          curl -fsSL --retry 3 -o "$package" \
+            "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/$ORT_VERSION/microsoft.ml.onnxruntime.gpu.linux.$ORT_VERSION.nupkg"
+          echo "$ORT_SHA256  $package" | sha256sum -c -
+          lib="$RUNNER_TEMP/onnxruntime-$ORT_VERSION/lib"
+          mkdir -p "$lib"
+          unzip -j -q "$package" 'runtimes/linux-x64/native/*.so' -d "$lib"
+          rm "$package"
+          # The test programs ask for the library by its own name.
+          ln -s libonnxruntime.so "$lib/libonnxruntime.so.1"
           ls -l "$lib"
           echo "ORT_LIB_LOCATION=$lib" >> "$GITHUB_ENV"
           echo "ORT_PREFER_DYNAMIC_LINK=1" >> "$GITHUB_ENV"
@@ -102,6 +108,13 @@ jobs:
         run: |
           choco install nasm -y --no-progress
           "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          # `ort` copies its DLLs into these folders while building and stops if
+          # one is missing, which it is on a build that starts without a cache.
+          foreach ($profile in "debug", "release") {
+            foreach ($dir in "examples", "deps") {
+              New-Item -ItemType Directory -Force -Path "src-tauri/target/$profile/$dir" | Out-Null
+            }
+          }
 
       - name: Use the pinned npm version
         shell: bash
