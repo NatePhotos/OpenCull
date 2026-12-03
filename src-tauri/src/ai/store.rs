@@ -8,7 +8,7 @@
 use std::collections::HashMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
 
 use serde::{Deserialize, Serialize};
 use xxhash_rust::xxh3::xxh3_128;
@@ -174,12 +174,14 @@ pub struct Store {
     pub prints: PrintStore,
     /// Their scene prints, for grouping photos taken of the same scene.
     pub scenes: SceneStore,
+    /// How many times everything was forgotten (see `unless_cleared`).
+    cleared: Arc<RwLock<u64>>,
 }
 
 impl Store {
     pub fn new(dir: PathBuf) -> Self {
         std::fs::create_dir_all(&dir).ok();
-        Self { prints: PrintStore::new(dir.clone()), scenes: SceneStore::new(dir.clone()), dir }
+        Self { prints: PrintStore::new(dir.clone()), scenes: SceneStore::new(dir.clone()), dir, cleared: Arc::default() }
     }
 
     fn file_for(&self, folder: &Path, rules: Rules) -> PathBuf {
@@ -213,8 +215,27 @@ impl Store {
         (files.iter().map(|f| f.0).sum(), files.iter().filter(|f| !f.1).count())
     }
 
+    /// How many times everything has been forgotten so far: taken when a
+    /// scan starts, and handed to `unless_cleared` whenever it writes.
+    pub fn cleared(&self) -> u64 {
+        *self.cleared.read().unwrap()
+    }
+
+    /// Does `write` only if nothing was forgotten since `cleared` was taken,
+    /// and holds off a clear until it is done. A scan still running when the
+    /// cache is cleared would otherwise put back what was cleared.
+    pub fn unless_cleared(&self, cleared: u64, write: impl FnOnce()) {
+        let now = self.cleared.read().unwrap();
+        if *now == cleared {
+            write();
+        }
+    }
+
     /// Forgets everything. Folders are analysed again when next opened.
     pub fn clear(&self) {
+        // Held to the end, so no write begun before can land after.
+        let mut cleared = self.cleared.write().unwrap();
+        *cleared += 1;
         self.prints.forget();
         self.scenes.forget();
         let Ok(entries) = std::fs::read_dir(&self.dir) else { return };
@@ -517,6 +538,31 @@ mod tests {
         assert_eq!(store.usage().1, 1);
         store.clear();
         assert!(store.load(folder, Rules::Advanced).is_empty());
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn a_scan_begun_before_the_cache_was_cleared_does_not_put_it_back() {
+        let dir = std::env::temp_dir().join(format!("opencull-ai-store-cleared-{}", std::process::id()));
+        let store = Store::new(dir.clone());
+        let folder = Path::new("/shoots/wedding");
+        let photo = Path::new("/shoots/wedding/A.ARW");
+        let known = HashMap::from([(photo.to_string_lossy().into_owned(), ("v1".to_string(), record(72.5)))]);
+
+        let begun = store.cleared();
+        store.clear();
+        store.unless_cleared(begun, || {
+            store.save(folder, Rules::Advanced, &known);
+            store.prints.put(folder, photo, "v1", print(0.25));
+            store.prints.save(folder);
+        });
+        assert!(store.load(folder, Rules::Advanced).is_empty(), "what the old scan knew stays cleared");
+        assert_eq!(store.prints.get(folder, photo, "v1"), None);
+        assert_eq!(store.usage(), (0, 0), "and nothing was written");
+
+        // A scan begun after the clear saves as ever.
+        store.unless_cleared(store.cleared(), || store.save(folder, Rules::Advanced, &known));
+        assert_eq!(remembered(&store.load(folder, Rules::Advanced), photo, "v1"), Some(record(72.5)));
         std::fs::remove_dir_all(dir).ok();
     }
 
