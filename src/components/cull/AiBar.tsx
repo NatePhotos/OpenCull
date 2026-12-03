@@ -1,5 +1,13 @@
 import { Eraser, PartyPopper, Trophy, Users, Wand2, type LucideIcon } from "lucide-react";
 
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useStore } from "@/lib/store";
@@ -45,33 +53,43 @@ export function AiBar() {
     // Never scrolls: when the window is too narrow the toolbar wraps it onto a line of its own,
     // and the button names give way to their icons first.
     <div className="ml-1.5 mr-1 flex shrink-0 items-center gap-1.5">
-          <div
-            role="group"
-            aria-label="Shoot type"
-            className="culling-mode-group flex shrink-0 rounded-md bg-foreground/[0.07]"
-            onKeyDown={(event) => {
-              // Keep native button activation ahead of the viewer shortcuts.
-              if (event.key === " " || event.key === "Enter") event.stopPropagation();
-            }}
-          >
-            {SHOOT_KINDS.map(({ kind: choice, label, Icon }) => (
-              <Tooltip key={choice}>
-                <TooltipTrigger asChild>
+          <DropdownMenu>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    aria-label={label}
-                    aria-pressed={current.kind === choice}
+                    aria-label={`Shoot type: ${current.label}`}
                     disabled={busy !== null}
-                    onClick={() => { if (useStore.getState().autoCullKind !== choice) void s.setAutoCullKind(choice); }}
-                    className="culling-tool flex size-8 items-center justify-center rounded-md text-[var(--ui-text-cccccc)] hover:bg-foreground/10 aria-pressed:bg-foreground/[0.13] aria-pressed:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-40"
+                    onKeyDown={(event) => {
+                      // Keep native button activation ahead of the viewer shortcuts.
+                      if (event.key === " " || event.key === "Enter") event.stopPropagation();
+                    }}
+                    className="relative flex size-8 shrink-0 items-center justify-center rounded-md bg-foreground/[0.07] text-[var(--ui-text-cccccc)] hover:bg-foreground/[0.13] hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:opacity-40 data-[state=open]:bg-foreground/[0.13] data-[state=open]:text-foreground"
                   >
-                    <Icon aria-hidden="true" className="size-[15px]" />
+                    <current.Icon aria-hidden="true" className="size-[15px]" />
+                    {/* A small corner mark: this button opens a list. */}
+                    <svg aria-hidden="true" viewBox="0 0 4 4" className="absolute right-[4px] bottom-[4px] !size-1 fill-current opacity-60"><path d="M4 0V4H0Z" /></svg>
                   </button>
-                </TooltipTrigger>
-                <TooltipContent>{label}</TooltipContent>
-              </Tooltip>
-            ))}
-          </div>
+                </DropdownMenuTrigger>
+              </TooltipTrigger>
+              <TooltipContent>Shoot type: {current.label}</TooltipContent>
+            </Tooltip>
+            <DropdownMenuContent align="start" className="w-48">
+              <DropdownMenuLabel>Shoot type</DropdownMenuLabel>
+              <DropdownMenuRadioGroup
+                value={current.kind}
+                onValueChange={(choice) => { if (useStore.getState().autoCullKind !== choice) void s.setAutoCullKind(choice as ShootKind); }}
+              >
+                {SHOOT_KINDS.map(({ kind: choice, label, Icon }) => (
+                  <DropdownMenuRadioItem key={choice} value={choice}>
+                    <Icon aria-hidden="true" className="size-3.5" />
+                    {label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           {sep}
           <Toggle id="aibar-show-why" label="Show why" labelClass="hidden xl:inline" checked={showWhy} onChange={(on) => {
             s.set("showWhy", on);
