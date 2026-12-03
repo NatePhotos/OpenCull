@@ -51,7 +51,12 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
 
-      - uses: dtolnay/rust-toolchain@stable
+      # Held at 1.99: Rust 1.100 files build scripts' output in new folders,
+      # and `ort` 2.0.0-rc.13 then copies its libraries to a folder that is not
+      # there. `ort` rc.15 knows the new folders; move on together with it.
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.99.0"
 
       - uses: Swatinem/rust-cache@v2
         with:
@@ -108,13 +113,6 @@ jobs:
         run: |
           choco install nasm -y --no-progress
           "C:\Program Files\NASM" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
-          # `ort` copies its DLLs into these folders while building and stops if
-          # one is missing, which it is on a build that starts without a cache.
-          foreach ($profile in "debug", "release") {
-            foreach ($dir in "examples", "deps") {
-              New-Item -ItemType Directory -Force -Path "src-tauri/target/$profile/$dir" | Out-Null
-            }
-          }
 
       - name: Use the pinned npm version
         shell: bash
