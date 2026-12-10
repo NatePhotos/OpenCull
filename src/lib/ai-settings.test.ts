@@ -182,6 +182,28 @@ describe("AI grouping controls", () => {
     expect(compare).toHaveBeenCalledWith(expect.anything(), expect.anything(), expect.objectContaining({ advanced: true }));
   });
 
+  it("says once when visual grouping is on but its model is missing", async () => {
+    vi.spyOn(api, "aiCompare").mockResolvedValue([[{ pose: 0, score: 100, eyes: [] }, { pose: 0, score: 0, eyes: [] }]]);
+    const status = vi.spyOn(api, "mobileClipStatus").mockResolvedValue({ ready: false, bytes: 1, model: "MobileCLIP-S0", backend: "CPU" });
+    useStore.setState({
+      session: { id: 31, folder: "/folder-31", name: "folder-31", includeSubfolders: false, subfolderCount: 0, fileKinds: "both" as const, leftOut: 0, timed: false },
+      aiEnabled: true,
+      aiMobileClipGrouping: true,
+      notice: null,
+      photos: [photo(0), photo(1)],
+      order: [0, 1],
+      view: [0, 1],
+      ai: [result(), result()],
+    });
+    useStore.getState().regroup();
+    await vi.waitFor(() => expect(useStore.getState().notice?.title).toBe("Visual grouping model is missing"));
+    useStore.setState({ notice: null });
+    useStore.getState().regroup();
+    await Promise.resolve();
+    expect(status).toHaveBeenCalledOnce();
+    expect(useStore.getState().notice).toBeNull();
+  });
+
   it("asks the scan for scene prints only with Advanced and MobileCLIP grouping both on", () => {
     const scan = vi.spyOn(api, "aiScan").mockResolvedValue(undefined);
     vi.spyOn(api, "aiStop").mockResolvedValue(undefined);

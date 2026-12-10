@@ -921,6 +921,9 @@ pub async fn ai_compare(
     if runs.is_empty() { return Ok(Vec::new()); }
     let root = mobileclip_root(&handle)?;
     let advanced = advanced.unwrap_or(false);
+    // With the model gone from the cache, the bursts are grouped by faces alone, as with
+    // visual grouping off, rather than left with no ranks at all. The window says so.
+    let mobile_clip = Some(mobile_clip.unwrap_or(false) && ai::mobileclip::status(&root).ready);
     // Nothing this writes may land after the cache is cleared.
     let cleared = app.faces.cleared();
 

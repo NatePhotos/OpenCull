@@ -36,7 +36,11 @@ export function MobileClipSettings() {
     setDownloading(true);
     setDownloadError(null);
     try {
-      setStatus(await api.mobileClipInstall());
+      const next = await api.mobileClipInstall();
+      setStatus(next);
+      // Switched on while the model was missing, the open folder was grouped by faces alone: group it again with the model.
+      const s = useStore.getState();
+      if (next.ready && s.aiMobileClipGrouping && s.aiEnabled && s.session) s.regroup();
     } catch (e) {
       setDownloadError(String(e));
     } finally {

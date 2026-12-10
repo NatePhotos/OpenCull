@@ -759,6 +759,26 @@ export const useStore = create<Store>((set, get) => {
     return runs;
   }
 
+  // The folder for which the visual grouping model has already been looked for.
+  let modelLookedFor: number | null = null;
+
+  /**
+   * Visual grouping switched on with its model gone from the cache — cleared
+   * by the system or by hand — groups by faces alone. Said once a folder, so the
+   * photographer knows why bursts may group differently and how to get it back.
+   */
+  function warnIfModelMissing() {
+    const session = get().session?.id ?? null;
+    if (session === null || modelLookedFor === session) return;
+    modelLookedFor = session;
+    void api.mobileClipStatus().then((status) => {
+      if (status.ready || get().session?.id !== session) return;
+      // Another message is up: say it at the next comparison instead.
+      if (get().notice) { modelLookedFor = null; return; }
+      set({ notice: { title: "Visual grouping model is missing", body: "Visual grouping is switched on, but its model is no longer on this computer, so bursts are being grouped by faces alone.\n\nTo use visual grouping again, download the model in Settings → AI." } });
+    }).catch(() => { modelLookedFor = null; });
+  }
+
   function compareRuns(touched: number[]) {
     const { photos, ai, session, smartGroups, groupingRevision, aiMobileClipGrouping, mobileClipGrouping, aiEnabled, aiAdvanced } = get();
     if (!session) return;
@@ -770,6 +790,7 @@ export const useStore = create<Store>((set, get) => {
     judge(touched.filter((i) => of.get(i) === undefined && ai[i] !== undefined));
     const ready = [...new Set(touched.map((i) => of.get(i)).filter((at) => at !== undefined))].map((at) => list[at]).filter((run) => run.every((i) => ai[i] !== undefined));
     if (ready.length === 0) return;
+    if (visualGrouping) warnIfModelMissing();
     set((s) => ({ comparing: s.comparing + 1 }));
     void api
       .aiCompare(
