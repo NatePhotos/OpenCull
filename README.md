@@ -114,35 +114,34 @@ system, reports are very welcome.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
-### What's new in 0.7.0
+### What's new in 0.8.0
 
-* **Auto-label (Advanced AI).** One click colours a whole folder from the
-  AI's judgement: red for clear rejects, yellow for repeats, green for the
-  best frame of a burst, blue for good frames that aren't the pick, and
-  purple for a best frame that still has a flaw. Undo takes back a whole run,
-  and Clear removes Auto-label's colours again. Colours you set yourself are
-  never changed without asking.
-* **Shoot types.** Tell OpenCull whether a folder is an event, portraits &
-  family, or sports & dance, and it changes which faults count and how the
-  best frame of a burst is chosen.
-* **Show why.** Turn it on to see, for each photo, why it was picked or
-  passed over: for example "ahead mostly on expressions", or "underexposed,
-  1.5 stops darker than the shots around it".
-* **Better best-frame picks (Advanced AI).** A new face reading compares the
-  faces across a burst, so the frame with the best expressions is put first
-  more often.
-* **Visual grouping up to 20× faster (Advanced AI).** With "Group visually
-  similar photos" on, OpenCull's own small scene network now settles the
-  easy cases itself and asks MobileCLIP only about the photos it is unsure
-  of. The groups come out the same.
-* **Faster scans.** Portrait photos are stood upright twice as fast, so a
-  face scan finishes about 7% sooner, with exactly the same results.
-* **A tidier toolbar.** An AI button (with Advanced AI on) opens a bar with
-  the shoot type, Show why, Auto-label and Clear. Speed Cull is a lightning
-  bolt you can click to turn off, and the "Ready" sign is gone.
-* **Worth knowing:** folders already scanned with Advanced AI are scanned
-  once more the first time you open them, for the new face reading. Basic AI
-  is unchanged.
+* **A rundown at the end of the filmstrip.** A flag tile after the last
+  photo shows how far through a folder you are: how many photos and groups
+  you have viewed and rated, as a count and a share. Only your own marks
+  count; colours from Auto-label don't, unless you change them.
+* **The toolbar stays on one line.** As the window narrows, the toolbar
+  folds things away, least important first: the folder name, the panel
+  buttons, the AI bar, Ship, the view buttons and last the filters. Each
+  comes back as soon as there is room. The scan's progress is now a thin
+  line along the bottom of the toolbar.
+* **Shoot type is one button.** It shows the current type; click it to
+  pick another.
+* **Progress while moving to the Trash.** The toolbar shows "Moving to
+  Trash… X of Y" until every photo is gone.
+* **The card stays put while copying.** While photos are being copied, the
+  memory card can't be ejected in the usual way, and OpenCull waits for the
+  copy to finish before opening another folder.
+* **Ranks without the visual grouping model.** If "Group visually similar
+  photos" is on but its model is no longer on your computer, bursts are
+  grouped by faces alone instead of going without ranks, and OpenCull tells
+  you how to download the model again.
+* **Fixes.** On a Mac, the filmstrip of a large folder could be drawn only
+  part of the way across; it is always drawn in full now. At some window
+  widths the window could go blank; it doesn't any more. Clearing the AI
+  cache while a scan was running could bring the old results back; it
+  can't now. The Mac icon has the rounded shape of other Mac icons.
+* **Linux:** runs on older systems now, back to Ubuntu 22.04.
 
 ### Built With
 
@@ -167,7 +166,7 @@ Installers are on the [releases page][release-url].
 |---|---|
 | macOS, Apple silicon (M1 and later) | `.dmg` |
 | Windows 10 and 11 | `-setup.exe` |
-| Linux (Ubuntu 24.04, Fedora 40, Debian 13 or newer) | `.AppImage`, `.deb` or `.rpm` |
+| Linux (Ubuntu 22.04, Fedora 36, Debian 12 or newer) | `.AppImage`, `.deb` or `.rpm` |
 
 They are not signed with a paid developer certificate, so each system asks
 before running them the first time:
